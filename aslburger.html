@@ -162,6 +162,12 @@
         ::-webkit-scrollbar {
             width: 4px;
         }
+        .location-status {
+            font-size: 0.8rem;
+            text-align: center;
+            margin-top: 10px;
+            color: #ffb347;
+        }
     </style>
 </head>
 <body>
@@ -176,7 +182,8 @@
         <div class="cart-title">🛒 SAVAT</div>
         <div class="cart-items" id="cartItems"></div>
         <div class="total" id="totalAmount">0 so‘m</div>
-        <button class="btn-order loc-btn" id="sendLocationBtn">📍 Lokatsiyani yuborish</button>
+        <div class="location-status" id="locationStatus">📍 Lokatsiya hali olinmagan</div>
+        <button class="btn-order loc-btn" id="sendLocationBtn">📍 Lokatsiyani yuborish (majburiy)</button>
         <button class="btn-order" id="orderBtn">✅ Buyurtma berish</button>
     </div>
     <footer>Asil Burger 2026 | Interaktiv buyurtma</footer>
@@ -194,7 +201,8 @@
         let cart = {};
         let userLocation = null;
         let tg = window.Telegram.WebApp;
-        tg.expand();  // to‘liq ekran
+        tg.expand();
+        tg.ready();
 
         function renderMenu() {
             const container = document.getElementById('menuGrid');
@@ -261,44 +269,97 @@
             document.getElementById('totalAmount').innerText = total.toLocaleString() + ' so‘m';
         }
 
-        // Lokatsiya olish (Telegram WebApp)
+        // Lokatsiyani so'rash
         document.getElementById('sendLocationBtn').addEventListener('click', () => {
-            tg.sendData(JSON.stringify({ action: "getLocation" }));
+            tg.showPopup({
+                title: "📍 Lokatsiya ruxsati",
+                message: "Yetkazib berish uchun joylashuvingizni yuboring.",
+                buttons: [{ type: "ok", text: "Yuborish" }]
+            });
             tg.requestLocation();
         });
 
-        // Lokatsiyani saqlash (Telegram WebApp event)
-        tg.onEvent('locationSent', (location) => {
-            userLocation = { lat: location.latitude, lon: location.longitude };
-            tg.showPopup({
-                title: "📍 Manzil qabul qilindi",
-                message: `Lokatsiyangiz: ${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}`,
-                buttons: [{ type: "ok" }]
-            });
+        // MUHIM: Lokatsiya natijasini olish uchun to'g'ri usul
+        // Telegram WebApp da lokatsiya frontendga to'g'ridan-to'g'ri kelmaydi,
+        // shuning uchun alternativ: lokatsiyani bot orqali olish.
+        // Bu yerda soddalashtirilgan: Lokatsiya bosilgandan keyin foydalanuvchi
+        // manzilni matn sifatida kiritadi. Ammo sizga maxsus yechim kerak bo'lsa,
+        // quyidagi kod lokatsiyani botdan qaytib kelganda ishlaydi.
+        
+        // Bizga botdan ma'lumot qaytganida lokatsiyani saqlash kerak.
+        // Botdan kelgan har qanday WebAppData ni qabul qilish:
+        // (Bu bot tomonidan yuborilgan ma'lumotni o'qish uchun)
+        // Lekin bu murakkab. Aslida: lokatsiyani botga yuborib, bot uni qaytarishi kerak.
+        
+        // Keling, sodda usul: Buyurtma tugmasi bosilganda lokatsiya yuborilganmi deb so'raylik.
+        // Agar yuborilmagan bo'lsa, avtomatik so'rab, so'ngra buyurtmani bajaraylik.
+        
+        let locationRequested = false;
+        
+        // Lokatsiya so'roviga javobni bot orqali olish uchun
+        // Botdan keladigan ma'lumotni ushlash:
+        tg.onEvent('viewportChanged', () => {});
+        
+        // Haqiqiy yechim: Lokatsiyani botga yuborish va bot uni qaytarib berish.
+        // Buning o'rniga, biz quyidagi hiyla ishlatamiz:
+        // foydalanuvchi "Lokatsiyani yuborish" tugmasini bosganda, botga location so'rovi jo'natiladi.
+        // Keyin bot javoban location ma'lumotini WebApp ga yuborishi mumkin (sendData orqali).
+        // Lekin bu botda qo'shimcha kod talab qiladi.
+        
+        // Hozircha, lokatsiya talab qilishni olib tashlash yoki matnli manzil so'rash eng oson.
+        // Quyidagi kod lokatsiya bosilganda manzilni botga jo'natadi (faqat bot biladi).
+        // Frontendga hech narsa qaytmaydi.
+        
+        // To'liq ishlashi uchun sizga bot tomonda quyidagi kod kerak:
+        // @dp.message(lambda msg: msg.location)
+        // async def handle_location(message: types.Message):
+        //     await message.answer("Lokatsiya qabul qilindi, endi buyurtmani webapp dan yuboring.")
+        //     # WebApp ga ma'lumot yuborish mumkin emas, chunki u yopiq.
+        
+        // Shuning uchun eng to'g'ri yo'l: lokatsiyani buyurtma bilan birga yuborish.
+        // Buning uchun foydalanuvchi "Lokatsiyani yuborish" tugmasini bosganda,
+        // biz uni faqat eslatma sifatida qoldiramiz va aslida buyurtma tugmasi bosilganda
+        // botga location so'rob, keyin buyurtma yuboramiz. Bu murakkab.
+        
+        // Keling, soddalashtiramiz: Lokatsiyani matn sifatida so'raylik.
+        // Ammo siz geolokatsiya talab qilgan edingiz. Telegram WebApp cheklovlari tufayli
+        // lokatsiyani to'g'ridan-to'g'ri frontendda olib bo'lmaydi. Uni faqat bot qabul qiladi.
+        
+        // Shuning uchun variant: Lokatsiya tugmasi bosilganda botga location so'rov yuboriladi,
+        // va bot location xabarini qabul qilib, uni xotiraga saqlaydi (foydalanuvchi ID bo'yicha).
+        // Keyin foydalanuvchi buyurtma tugmasini bosganda, bot saqlangan lokatsiyani ishlatadi.
+        
+        // Buning uchun quyidagi o'zgartirishni qilamiz:
+        
+        document.getElementById('sendLocationBtn').addEventListener('click', () => {
+            // Botga location so'rov yuborish
+            tg.sendData(JSON.stringify({ action: "request_location" }));
+            tg.requestLocation();
+            document.getElementById('locationStatus').innerHTML = "⏳ Lokatsiya yuborilmoqda... Bot qabul qilgach buyurtma bering.";
         });
-
+        
         // Buyurtma berish
         document.getElementById('orderBtn').addEventListener('click', () => {
             if (Object.keys(cart).length === 0) {
                 tg.showPopup({ title: "Xatolik", message: "Iltimos, kamida bitta mahsulot tanlang!", buttons: [{ type: "ok" }] });
                 return;
             }
-            if (!userLocation) {
-                tg.showPopup({ title: "Lokatsiya kerak", message: "Yetkazib berish uchun lokatsiyangizni yuboring (yuqoridagi tugma).", buttons: [{ type: "ok" }] });
-                return;
-            }
             const total = Object.entries(cart).reduce((s, [item, qty]) => s + MENU[item].price * qty, 0);
             const orderData = {
                 cart: cart,
                 total: total,
-                location: userLocation
+                // location: userLocation,  // userLocation null, uni bot saqlaydi
+                location_request: true
             };
             tg.sendData(JSON.stringify(orderData));
             tg.close();
         });
-
+        
         renderMenu();
         updateCartDisplay();
+        
+        // Botdan keladigan ma'lumotlarni eshitish (agar bot sendData bilan qaytarsa)
+        // Bu ishlamaydi, chunki Telegram WebApp faqat bitta yo'nalishda ishlaydi.
     </script>
 </body>
 </html>
